@@ -1,6 +1,10 @@
-# Schema & API Contract — Bulk Bridge AI v2.0 (Data Intelligence)
+# Schema & API Contract — Bulk Bridge AI v2.1 (Dual SQLite + Supabase Postgres)
 
-## SQLite Tables (`bulk_bridge.db`) — 22 Tables, Additive Non-Destructive Migrations
+## Database Backends
+- **Supabase Postgres (`efvmikhupguoppkparwh`, `ap-south-1` Mumbai):** enabled whenever `DATABASE_URL` is set (`psycopg[binary]>=3.2.0`, `prepare_threshold=None`, TLS `sslmode=require`). All 22 tables in `public` have RLS enabled with `anon`/`authenticated` privileges revoked (server-side backend access only).
+- **Local SQLite (`bulk_bridge.db`):** automatic fallback when `DATABASE_URL` is unset or when tests pass an explicit `db_path`.
+
+## Tables — 22 Normalized Tables
 1. `inventory_items` — stock batches + `is_demo`, `purchase_date`, `last_used_date`, `stop_production_date`, `shelf_life_date`, `eol_date`, `unit_weight_grams`, `lead_time_days`, `min_buffer_days`, `radar_decision`, `reuse_notes`, `company_id`, `supplier_id`.
 2. `marketplace_listings` — surplus listings + `is_demo`, `status` (`Active|Paused|Sold|Cancelled`), `updated_at`.
 3. `marketplace_orders` — confirmed/tracked orders + `status` (`Requested|Confirmed|Dispatched|Delivered|Cancelled`), `order_type`, `stock_deducted`, `notes`, `is_demo`, `updated_at`.

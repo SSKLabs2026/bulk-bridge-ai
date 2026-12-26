@@ -1,13 +1,147 @@
-"""SQLite persistence, non-destructive migrations, and Mysore ESDM demo data."""
+"""Dual-mode persistence (Supabase Postgres via DATABASE_URL, SQLite fallback locally/tests)."""
 
 import hashlib
 import hmac
+import os
+import re
 import secrets
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 DB_PATH = Path(__file__).resolve().parent / "bulk_bridge.db"
+_TABLES_WITHOUT_ID = {"sessions", "app_settings", "parts_catalog", "action_states", "company_action_states"}
+
+
+def is_postgres(db_path: Path | None = None) -> bool:
+    """Use Postgres when DATABASE_URL is configured and no explicit SQLite db_path override is passed."""
+    if db_path is not None:
+        return False
+    url = (os.getenv("DATABASE_URL") or "").strip().lower()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+class _HybridRow(dict):
+    """Dict row that also supports integer indexing (matches sqlite3.Row)."""
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+def _hybrid_row_factory(_cursor):
+    def make_row(values):
+        cols = [d.name for d in _cursor.description]
+        return _HybridRow(zip(cols, values))
+    return make_row
+
+
+def _replace_qmarks_outside_quotes(sql: str) -> str:
+    out: list[str] = []
+    in_single = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_single and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == "?" and not in_single:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _translate_sql_for_pg(sql: str, allow_returning_id: bool = True) -> tuple[str, bool]:
+    """Translate this app's SQLite SQL dialect cleanly to PostgreSQL."""
+    raw = sql.strip().rstrip(";")
+    if re.fullmatch(r"BEGIN\s+IMMEDIATE", raw, flags=re.IGNORECASE):
+        return "", False
+
+    translated = _replace_qmarks_outside_quotes(raw)
+    translated = re.sub(r"\bMAX\s*\(\s*0\s*,", "GREATEST(0,", translated, flags=re.IGNORECASE)
+
+    ignore_conflict = False
+    if re.match(r"INSERT\s+OR\s+IGNORE\s+INTO\b", translated, flags=re.IGNORECASE):
+        translated = re.sub(r"^INSERT\s+OR\s+IGNORE\s+INTO\b", "INSERT INTO", translated, count=1, flags=re.IGNORECASE)
+        ignore_conflict = True
+        if not re.search(r"\bON\s+CONFLICT\b", translated, flags=re.IGNORECASE):
+            translated = f"{translated} ON CONFLICT DO NOTHING"
+
+    expects_id = False
+    if (
+        allow_returning_id
+        and not ignore_conflict
+        and not re.search(r"\bRETURNING\b", translated, flags=re.IGNORECASE)
+        and not re.search(r"\bON\s+CONFLICT\b", translated, flags=re.IGNORECASE)
+    ):
+        m = re.match(r"INSERT\s+INTO\s+(?:public\.)?(\w+)\b", translated, flags=re.IGNORECASE)
+        if m and m.group(1).lower() not in _TABLES_WITHOUT_ID:
+            translated = f"{translated} RETURNING id"
+            expects_id = True
+
+    return translated, expects_id
+
+
+class _PgCursor:
+    def __init__(self, raw_cursor, lastrowid: int | None = None):
+        self._cur = raw_cursor
+        self.lastrowid = lastrowid
+
+    @property
+    def rowcount(self) -> int:
+        return self._cur.rowcount if self._cur is not None else 0
+
+    def fetchone(self):
+        return self._cur.fetchone() if self._cur is not None else None
+
+    def fetchall(self):
+        return self._cur.fetchall() if self._cur is not None else []
+
+
+class _PgConn:
+    """Thin sqlite3.Connection-compatible wrapper around psycopg v3."""
+
+    def __init__(self, raw_conn):
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params=()):
+        pg_sql, expects_id = _translate_sql_for_pg(sql, allow_returning_id=True)
+        if not pg_sql:
+            return _PgCursor(None)
+        cur = self._conn.cursor()
+        cur.execute(pg_sql, tuple(params) if params else None)
+        last_id = None
+        if expects_id:
+            row = cur.fetchone()
+            if row is not None:
+                last_id = row[0]
+        return _PgCursor(cur, lastrowid=last_id)
+
+    def executemany(self, sql: str, seq_of_params):
+        pg_sql, _ = _translate_sql_for_pg(sql, allow_returning_id=False)
+        if not pg_sql:
+            return _PgCursor(None)
+        cur = self._conn.cursor()
+        cur.executemany(pg_sql, list(seq_of_params))
+        return _PgCursor(cur)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 DEMO_ACCOUNTS = [
     ("ananth@hebbal-ems.in", "ananth123", "Ananth EMS Pvt Ltd", "Hebbal", "Smart Metering & EMS", "company", "Ananth (Procurement)"),
@@ -31,18 +165,33 @@ def verify_password(password: str, salt_hex: str, expected_hash: str) -> bool:
     return hmac.compare_digest(digest, expected_hash)
 
 
-def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
+def get_connection(db_path: Path | None = None):
+    if is_postgres(db_path):
+        import psycopg
+
+        url = (os.getenv("DATABASE_URL") or "").strip()
+        if "sslmode=" not in url.lower() and "localhost" not in url.lower() and "127.0.0.1" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
+        raw = psycopg.connect(
+            url,
+            row_factory=_hybrid_row_factory,
+            prepare_threshold=None,
+            connect_timeout=15,
+        )
+        return _PgConn(raw)
+
     conn = sqlite3.connect(str(db_path or DB_PATH), timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
 
-def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+def _table_columns(conn, table: str) -> set[str]:
     return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
 
 
-def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> bool:
+def _ensure_column(conn, table: str, column: str, ddl: str) -> bool:
     """Add a column safely if missing. Returns True if the column was newly added."""
     if column not in _table_columns(conn, table):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
@@ -50,10 +199,34 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) 
     return False
 
 
+def _init_postgres_db(conn: _PgConn) -> None:
+    """Verify Postgres schema exists and seed idempotently if empty (fast warm path)."""
+    try:
+        has_settings = conn.execute("SELECT COUNT(*) FROM public.app_settings").fetchone()[0]
+        has_users = conn.execute("SELECT COUNT(*) FROM public.users").fetchone()[0]
+        has_inv = conn.execute("SELECT COUNT(*) FROM public.inventory_items").fetchone()[0]
+        if has_settings > 0 and has_users > 0 and has_inv > 0:
+            return
+    except Exception:
+        conn.rollback()
+
+    existing_inv = conn.execute("SELECT COUNT(*) FROM public.inventory_items").fetchone()[0]
+    if existing_inv == 0:
+        _seed_core_data(conn)
+    _seed_extended_demo_data(conn)
+    _seed_users(conn)
+    _seed_normalized_intelligence(conn)
+    conn.commit()
+
+
 def init_db(db_path: Path | None = None) -> None:
     """Create missing tables, apply additive migrations, and seed demo rows safely."""
     conn = get_connection(db_path)
     try:
+        if is_postgres(db_path):
+            _init_postgres_db(conn)
+            return
+
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS inventory_items (

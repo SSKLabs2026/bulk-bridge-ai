@@ -1,8 +1,12 @@
 # Project State — Bulk Bridge AI
 
-Last updated: v2.0 (Data Intelligence, Normalized Schema, Ledger & Route Security)
+Last updated: v2.1 (GitHub repo live + Supabase Postgres provisioned, seeded & dual-mode adapter ready)
 
 ## Feature Status
+- [x] **GitHub (`SSKLabs2026/bulk-bridge-ai`)** — Public repo initialized and pushed cleanly (`.env`, `backups/`, and `bulk_bridge.db` ignored).
+- [x] **Supabase Postgres (`bulk-bridge-ai` / `ap-south-1` Mumbai)** — 22-table normalized schema applied via migration (`efvmikhupguoppkparwh`), RLS enabled + Data API roles revoked on all 22 tables, and reconciled demo dataset migrated (`inv_orphans: 0`, `ledger_mismatches: 0`, `supplier_mismatches: 0`, `₹36,17,100` stock, `₹1,05,000` confirmed recovered).
+- [x] **Dual-Mode DB Layer (`db.py`)** — Uses Supabase Postgres (`psycopg[binary]` with `prepare_threshold=None` for Session/Transaction Pooler) when `DATABASE_URL` is set, and falls back to local SQLite (`bulk_bridge.db`) for offline dev and `pytest`.
+- [x] **HTTPS Session Cookie (`app.py`)** — `bb_session` automatically enables `Secure` on HTTPS/Vercel while continuing to work on local HTTP.
 - [x] **Backup** — Pre-change snapshot saved to `backups/pre_di_backup_20261226/` (`.env` excluded).
 - [x] **Normalized 22-Table Schema (`db.py`)** — Additive migrations preserve all existing rows; added `companies`, `parts_catalog`, `projects`, `bom_items`, `purchase_orders`, `stock_transactions`, `app_settings`, `company_action_states`, plus foreign-key and scoping columns.
 - [x] **Data Integrity & Reconciliations** — Zero orphan companies; `suppliers` scores derive strictly from `supplier_deliveries` (`recompute_supplier_aggregates`); `stock_transactions` `SUM(qty_delta)` reconciles with `inventory_items.quantity` across create/edit/list/sale/cancel; carrying cost (`annual_carrying_rate` from `app_settings`) applies strictly to Slow + Dead stock.

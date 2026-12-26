@@ -580,3 +580,29 @@ def test_copilot_query_aware_retrieval_all_modules(tmp_path: Path, monkeypatch):
         chat = client.post("/api/ai/chat", json={"message": "Show stock transaction ledger"})
         assert chat.status_code == 200
         assert "stock_transactions" in chat.json()["data_sources"]
+
+
+def test_postgres_sql_translator_and_hybrid_row():
+    sql, ret = db._translate_sql_for_pg("INSERT INTO inventory_items (part_code, notes) VALUES (?, 'why?')")
+    assert sql == "INSERT INTO inventory_items (part_code, notes) VALUES (%s, 'why?') RETURNING id"
+    assert ret is True
+
+    sql_sess, ret_sess = db._translate_sql_for_pg("INSERT INTO sessions (token, user_id) VALUES (?, ?)")
+    assert sql_sess == "INSERT INTO sessions (token, user_id) VALUES (%s, %s)"
+    assert ret_sess is False
+
+    sql_ign, ret_ign = db._translate_sql_for_pg("INSERT OR IGNORE INTO companies (name) VALUES (?)")
+    assert sql_ign == "INSERT INTO companies (name) VALUES (%s) ON CONFLICT DO NOTHING"
+    assert ret_ign is False
+
+    sql_max, ret_max = db._translate_sql_for_pg("UPDATE inventory_items SET quantity = MAX(0, quantity - ?) WHERE id = ?")
+    assert sql_max == "UPDATE inventory_items SET quantity = GREATEST(0, quantity - %s) WHERE id = %s"
+    assert ret_max is False
+
+    sql_beg, ret_beg = db._translate_sql_for_pg("BEGIN IMMEDIATE")
+    assert sql_beg == "" and ret_beg is False
+
+    row = db._HybridRow([("id", 7), ("name", "Ananth")])
+    assert row[0] == 7 and row[1] == "Ananth"
+    assert row["id"] == 7 and row["name"] == "Ananth"
+    assert dict(row) == {"id": 7, "name": "Ananth"}

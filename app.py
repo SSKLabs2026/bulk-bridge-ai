@@ -35,7 +35,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from copilot import answer_inventory_chat, generate_copilot_copy, llm_status
-from db import DEMO_ACCOUNTS, get_connection, init_db, recompute_supplier_aggregates, verify_password
+from db import DEMO_ACCOUNTS, get_connection, init_db, is_postgres, recompute_supplier_aggregates, verify_password
 from logic import (
     ANNUAL_CARRYING_RATE,
     SCRAP_RECOVERY_RATE,
@@ -784,7 +784,12 @@ def home(request: Request):
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "app": "Bulk Bridge AI", "version": "1.0.0"}
+    return {
+        "status": "ok",
+        "app": "Bulk Bridge AI",
+        "version": "2.0.0",
+        "database": "postgres" if is_postgres() else "sqlite",
+    }
 
 
 # --- Auth Routes (5 unique Mysuru manufacturers + 1 Demo ID) ---
@@ -817,7 +822,7 @@ def api_auth_me(request: Request):
 
 
 @app.post("/api/auth/login")
-def api_auth_login(payload: LoginRequest, response: Response):
+def api_auth_login(payload: LoginRequest, request: Request, response: Response):
     email = payload.email.strip().lower()
     conn = get_connection()
     try:
@@ -827,10 +832,12 @@ def api_auth_login(payload: LoginRequest, response: Response):
         token = secrets.token_urlsafe(32)
         conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (token, row["id"]))
         conn.commit()
+        is_https = os.getenv("VERCEL") == "1" or request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
         response.set_cookie(
             key=SESSION_COOKIE,
             value=token,
             httponly=True,
+            secure=is_https,
             samesite="lax",
             path="/",
             max_age=60 * 60 * 24 * 7,
