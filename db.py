@@ -181,6 +181,11 @@ def get_connection(db_path: Path | None = None):
         )
         return _PgConn(raw)
 
+    if db_path is None and os.getenv("VERCEL") == "1":
+        raise RuntimeError(
+            "DATABASE_URL is not configured on Vercel. Add your Supabase Postgres connection URI in Vercel -> Project Settings -> Environment Variables and redeploy."
+        )
+
     conn = sqlite3.connect(str(db_path or DB_PATH), timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")

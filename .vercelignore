@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+backups/
+bulk_bridge.db
+bulk_bridge.db-*
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+docs/
