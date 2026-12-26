@@ -1,0 +1,9 @@
+.env
+backups/
+__pycache__/
+*.pyc
+.pytest_cache/
+bulk_bridge.db
+bulk_bridge.db-journal
+bulk_bridge.db-wal
+bulk_bridge.db-shm
