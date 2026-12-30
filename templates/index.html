@@ -172,6 +172,25 @@
         <!-- 1. HOME -->
         <section id="tab-overview" class="tab-panel active">
           <div id="welcome-bar" class="welcome-bar"></div>
+          <div class="card" aria-labelledby="why-bulk-bridge-title" style="margin-bottom:14px;">
+            <div class="card-head" style="margin-bottom:12px;">
+              <h2 id="why-bulk-bridge-title" style="margin:0;">Why Bulk Bridge AI?</h2>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+              <div style="background:var(--fast-bg); border:1px solid var(--border); border-left:4px solid var(--fast-fg); border-radius:var(--radius); padding:14px 16px;">
+                <div style="font-weight:700; color:var(--fast-fg); margin-bottom:4px;">♻️ Reduce Waste</div>
+                <div style="color:var(--text); font-size:13px;">Reuse unused components instead of scrapping them</div>
+              </div>
+              <div style="background:var(--info-bg); border:1px solid var(--border); border-left:4px solid var(--info-fg); border-radius:var(--radius); padding:14px 16px;">
+                <div style="font-weight:700; color:var(--info-fg); margin-bottom:4px;">💰 Recover Money</div>
+                <div style="color:var(--text); font-size:13px;">Turn dead stock into working capital</div>
+              </div>
+              <div style="background:var(--info-bg); border:1px solid var(--border); border-left:4px solid var(--info-fg); border-radius:var(--radius); padding:14px 16px;">
+                <div style="font-weight:700; color:var(--info-fg); margin-bottom:4px;">🏭 Find Suppliers</div>
+                <div style="color:var(--text); font-size:13px;">Connect with trusted suppliers in Mysuru</div>
+              </div>
+            </div>
+          </div>
           <div id="focus-strip" class="focus-strip"></div>
           <div class="kpi-grid" id="kpi-grid"></div>
           <div id="overview-health-strip" class="card health-overview-card"></div>
@@ -535,22 +554,30 @@
               <button id="btn-ai-clear" class="btn btn-outline btn-sm">Clear chat</button>
             </div>
 
-            <div class="ai-suggestions" aria-label="Suggested questions">
+            <div class="ai-suggest-head">
+              <span class="ai-suggest-label">Recommended demo questions</span>
+              <span class="badge badge-demo">Demo prompts</span>
+            </div>
+            <div id="ai-suggestions" class="ai-suggestions" aria-label="Recommended demo questions">
               <button class="pill" data-ai-prompt="What should I sell first?">What should I sell first?</button>
               <button class="pill" data-ai-prompt="How much money is stuck in slow and dead stock?">Money stuck in slow &amp; dead?</button>
+              <button class="pill" data-ai-prompt="How are discounts calculated?">How are discounts calculated?</button>
               <button class="pill" data-ai-prompt="Which parts might run out soon?">Which parts may run out?</button>
               <button class="pill" data-ai-prompt="Which supplier is causing delays?">Any late suppliers?</button>
-              <button class="pill" data-ai-prompt="Tell me about STM32F407VGT6">Tell me about STM32F407VGT6</button>
+              <button class="pill" data-ai-prompt="Show open quotes and confirmed sales">Quotes &amp; confirmed sales</button>
+              <button class="pill" data-ai-prompt="Which projects have cancelled or revised parts?">Cancelled / revised BOMs</button>
+              <button class="pill" data-ai-prompt="Show stock transaction ledger">Stock ledger audit</button>
               <button class="pill" data-ai-prompt="How can I reduce e-waste?">How to reduce e-waste?</button>
+              <button class="pill" data-ai-prompt="Give me an inventory summary">Full summary</button>
             </div>
 
             <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
 
             <form id="ai-form" class="ai-input-bar">
-              <textarea id="ai-input" rows="2" placeholder="Ask about unused stock, pricing, shortages, suppliers, or a part code (Enter to send)..." required></textarea>
+              <textarea id="ai-input" rows="2" placeholder="Ask about unused stock, pricing, shortages, suppliers, ledger, or a part code (Enter to send)..." required></textarea>
               <button type="submit" id="ai-send-btn" class="btn btn-primary">Send</button>
             </form>
-            <div class="copilot-note" style="margin-top:8px">Answers use verified numbers from your SQLite database only. Nothing is published or changed from chat.</div>
+            <div class="copilot-note" style="margin-top:8px">Answers use verified numbers from your live database only. Nothing is published or changed from chat.</div>
           </div>
         </section>
       </main>
